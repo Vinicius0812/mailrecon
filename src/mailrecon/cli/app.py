@@ -1,5 +1,6 @@
 """Typer application definitions."""
 
+import sys
 from pathlib import Path
 
 import click
@@ -54,8 +55,42 @@ def main(
     """MailRecon command group."""
     ctx.meta["language"] = language.value
     if ctx.invoked_subcommand is None:
+        if _is_interactive_terminal():
+            _main_menu(ctx)
+            raise typer.Exit()
         typer.echo(ctx.get_help())
         raise typer.Exit()
+
+
+def _is_interactive_terminal() -> bool:
+    """Only show the menu to a person typing in a terminal (not to scripts)."""
+    return sys.stdin.isatty() and sys.stdout.isatty()
+
+
+def _main_menu(ctx: typer.Context) -> None:
+    """Friendly start screen for people who just type `mailrecon`."""
+    typer.secho(text("cli.menu_title"), fg=typer.colors.CYAN, bold=True)
+    typer.echo(text("cli.menu_intro"))
+    typer.echo("")
+    for key in ("1", "2", "3", "4", "0"):
+        typer.echo(f"  [{key}] {text(f'cli.menu_option_{key}')}")
+    typer.echo("")
+    choice = typer.prompt(text("cli.menu_prompt"), default="1", show_default=True).strip()
+    if choice == "1":
+        email = typer.prompt(text("cli.ask_email")).strip()
+        md_out = None
+        if confirm("cli.menu_save_report", default=False):
+            md_out = Path(typer.prompt(text("cli.markdown_path"), default="reports/analise.md", show_default=True))
+        analyze(email=email, json_out=None, md_out=md_out, reveal_emails=False, use_hibp=True, markdown_language=None)
+    elif choice == "2":
+        interactive(json_out=None, md_out=None, markdown_language=None, reveal_emails=False, use_hibp=True)
+    elif choice == "3":
+        rerun_last(json_out=None, md_out=None, markdown_language=None, reveal_emails=False)
+    elif choice == "4":
+        typer.echo(ctx.get_help())
+    elif choice != "0":
+        typer.secho(text("cli.menu_invalid", choice=choice), fg=typer.colors.YELLOW)
+    typer.echo(text("cli.menu_bye"))
 
 
 def _build_recon_service(use_hibp: bool) -> ReconService:
@@ -74,7 +109,7 @@ def _build_investigation_service(use_hibp: bool) -> InvestigationService:
     """Compose the services required by the investigation command."""
     settings = load_settings()
     dns_service = DnsService(timeout=settings.dns_timeout)
-    profile_check_service = ProfileCheckService(timeout=settings.http_timeout)
+    profile_check_service = ProfileCheckService(timeout=settings.http_timeout, false_positive_guard=True)
     hibp_service = HibpService(
         api_key=settings.hibp_api_key,
         timeout=settings.http_timeout,
@@ -168,7 +203,7 @@ def _run_investigation(
 
 @app.command("analyze", cls=LocalizedCommand)
 def analyze(
-    email: str = typer.Argument(..., help="Email address to analyze."),
+    email: str | None = typer.Argument(None, help="Email address to analyze.", show_default=False),
     json_out: Path | None = typer.Option(
         None,
         "--json-out",
@@ -194,6 +229,12 @@ def analyze(
     ),
 ) -> None:
     """Analyze an email address using public and permitted data sources."""
+    if not email:
+        ctx = click.get_current_context()
+        if not _is_interactive_terminal():
+            param = next(item for item in ctx.command.params if item.name == "email")
+            raise click.MissingParameter(ctx=ctx, param=param)
+        email = typer.prompt(text("cli.ask_email")).strip()
     recon_service = _build_recon_service(use_hibp=use_hibp)
 
     try:
@@ -341,6 +382,7 @@ def interactive(
 ) -> None:
     """Guide an investigation step by step with interactive prompts."""
     typer.secho(text("cli.interactive_title"), fg=typer.colors.CYAN)
+    typer.echo(text("cli.interactive_intro"))
     typer.echo(text("cli.skip"))
 
     names = _prompt_list("cli.name")

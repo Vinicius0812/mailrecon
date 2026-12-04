@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 
+from mailrecon.core.email_lists import DISPOSABLE_DOMAINS, ROLE_ACCOUNT_LOCAL_PARTS
 from mailrecon.core.i18n import msg
 from mailrecon.core.models import EmailTechnicalAssessment, ReconResult
 from mailrecon.core.validators import validate_email_input
@@ -12,29 +13,9 @@ from mailrecon.services.hibp_service import HibpService
 class ReconService:
     """Coordinates the full email recon flow."""
 
-    role_account_local_parts = {
-        "abuse",
-        "admin",
-        "billing",
-        "contact",
-        "help",
-        "info",
-        "no-reply",
-        "noreply",
-        "postmaster",
-        "sales",
-        "security",
-        "support",
-    }
+    role_account_local_parts = ROLE_ACCOUNT_LOCAL_PARTS
 
-    disposable_domains = {
-        "10minutemail.com",
-        "guerrillamail.com",
-        "mailinator.com",
-        "tempmail.com",
-        "throwawaymail.com",
-        "yopmail.com",
-    }
+    disposable_domains = DISPOSABLE_DOMAINS
 
     def __init__(self, dns_service: DnsService, hibp_service: HibpService) -> None:
         self.dns_service = dns_service

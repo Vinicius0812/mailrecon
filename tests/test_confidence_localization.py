@@ -52,16 +52,16 @@ def offline_service(monkeypatch):
             calls.append(url)
             if "haveibeenpwned.com" in url:
                 return httpx.Response(200, json=[RAW_BREACH], request=httpx.Request("GET", url))
-            if "x.com" in url:
+            if "gitlab.com" in url:
                 raise httpx.ConnectError(RAW_ERROR)
             if "gravatar.com" in url:
                 raise httpx.TimeoutException(RAW_ERROR)
             status = 200
-            if "linkedin.com" in url:
-                url = "https://www.linkedin.com/login"
-            elif "instagram.com" in url:
+            if "dev.to" in url:
+                url = "https://dev.to/login"
+            elif "codeberg.org" in url:
                 status = 403
-            elif "facebook.com" in url:
+            elif "keybase.io" in url:
                 status = 404
             elif "t.me" in url:
                 status = 429
@@ -139,7 +139,7 @@ def test_full_real_result_localizes_without_repeating_collection(offline_service
     assert localized.candidate_emails[0].decision_reasons[0] == t("investigation.reason.direct_seed", language)
     assert localized.candidate_emails[0].decision_reasons[1] == t("investigation.reason.syntax", language)
     assert "caixa de correio não está confirmada" in rerendered["candidate_emails"][0]["decision_reasons"][1]
-    assert rerendered["profile_pivots"][0]["decision_reasons"][0] == "Gerado como padrão de URL pública para revisão manual."
+    assert rerendered["profile_pivots"][1]["decision_reasons"][0] == "Gerado como padrão de URL pública para revisão manual."
     assert rerendered["findings"][0] == "alice@example.com apareceu em 1 registro(s) público(s) de vazamento."
     assert all(item == t(original.key, language, **original.parameters)
                for item, original in zip(localized.limitations, result.limitations, strict=True))
@@ -172,7 +172,7 @@ def test_full_real_result_localizes_without_repeating_collection(offline_service
     else:
         assert {pivot.resolution_status for pivot in localized.profile_pivots} == {
             "public_match_possible", "ambiguous", "blocked_by_platform", "not_found",
-            "rate_limited", "request_error", "timeout",
+            "rate_limited", "request_error", "timeout", "manual_only",
         }
         error_pivot = next(item for item in localized.profile_pivots if item.resolution_status == "request_error")
         assert error_pivot.notes[-1] == t("profile.error.request", language, error=RAW_ERROR)

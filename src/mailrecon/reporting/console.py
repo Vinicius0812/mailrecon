@@ -55,6 +55,81 @@ def _console_rows(rows: list[tuple[str, object]], indent: str = "") -> list[str]
     return [f"{indent}{label:<{width}}: {value}" for label, value in rows]
 
 
+def recon_plain_summary(result: ReconResult, text: _ReportText) -> tuple[list[str], list[str]]:
+    """Plain-language findings and next steps for people without IT background."""
+    label = text.label
+    if result.dns.email_acceptance_status == "declares_no_mail":
+        mail = "plain_mail_no"
+    elif result.dns.domain_status == "nxdomain":
+        mail = "plain_domain_missing"
+    elif result.dns.email_acceptance_status == "mx_present" or result.dns.mx_records:
+        mail = "plain_mail_yes"
+    else:
+        mail = "plain_mail_unknown"
+    exposed = result.hibp.queried and result.hibp.status == "breaches_found"
+    if exposed:
+        breaches = label("plain_breaches")
+    elif result.hibp.queried and result.hibp.status == "no_breaches":
+        breaches = label("plain_no_breaches")
+    else:
+        breaches = label("plain_breaches_unknown")
+    summary = [
+        f"{label('email')}: **{text.email(result.email)}**",
+        label("plain_format_ok" if result.is_valid else "plain_format_bad"),
+        label(mail), breaches, label("plain_mailbox_limit"),
+    ]
+    actions = [label("plain_review_address")]
+    if exposed:
+        actions.append(label("plain_breach_action"))
+    return summary, actions
+
+
+def email_meaning(candidate: object) -> str:
+    """Return the plain-language label key that explains one email candidate."""
+    status = getattr(candidate, "status", "")
+    source = getattr(candidate, "source", "")
+    if status.startswith("rejected") or status == "invalid":
+        return "plain_email_rejected"
+    if source in {"seed_email", "provided_candidate", "seed_candidate"}:
+        return "plain_email_supplied"
+    if source in {"username_domain_inference", "name_domain_inference"} or status == "candidate_generated":
+        return "plain_email_generated"
+    return "plain_email_review"
+
+
+def profile_meaning(pivot: object) -> str:
+    """Return the plain-language label key that explains one profile check."""
+    status = getattr(pivot, "status", "")
+    resolution = getattr(pivot, "resolution_status", "")
+    if resolution in {"not_found", "invalid_handle"} or status.startswith("rejected_"):
+        return "plain_profile_missing"
+    if resolution == "manual_only":
+        return "plain_profile_manual"
+    if status == "blocked_cannot_determine":
+        return "plain_profile_blocked"
+    if status == "ambiguous_requires_review":
+        return "plain_profile_ambiguous"
+    if resolution == "public_match_possible":
+        return "plain_profile_found"
+    return "plain_profile_review"
+
+
+def _plain_block(text: _ReportText, results: list[str], actions: list[str]) -> list[str]:
+    lines = [text.label("quick_results")]
+    lines.extend(f"  * {_strip_markdown(value)}" for value in results)
+    lines.extend(["", text.label("next_steps")])
+    lines.extend(f"  * {_strip_markdown(value)}" for value in actions)
+    lines.extend(["", text.label("technical_details")])
+    return lines
+
+
+def _strip_markdown(value: str) -> str:
+    """Drop Markdown bold around a value without touching masked addresses (p****a@...)."""
+    if value.endswith("**") and ": **" in value:
+        return value.replace(": **", ": ", 1)[:-2]
+    return value
+
+
 def render_summary(
     result: ReconResult, mask_sensitive: bool = True, language: str = "pt-br"
 ) -> str:
@@ -62,7 +137,8 @@ def render_summary(
     result = translate(result, language)
     text = _ReportText(language, mask_sensitive)
     label = text.label
-    lines = [f"=== {label('analysis_title')} ==="]
+    lines = [f"=== {label('analysis_title')} ===", ""]
+    lines.extend(_plain_block(text, *recon_plain_summary(result, text)))
     lines.extend(_console_rows([
         (label("email"), text.email(result.email)),
         (label("domain"), text.prose(result.domain)),
@@ -99,11 +175,22 @@ def render_investigation_summary(
     retained_candidates = [item for item in result.candidate_emails if not item.status.startswith("rejected_")]
     exposed_candidates = [item for item in retained_candidates if item.analysis is not None and item.analysis.hibp.status == "breaches_found"]
     score = result.review_priority_score
-    lines = [
-        f"=== {label('investigation_title')} ===",
+    plain = [
+        f"{label('plain_email_count')}: {len(result.candidate_emails)}.",
+        f"{label('plain_profile_count')}: {len(result.profile_pivots)}.",
+    ]
+    profile_first = sorted(
+        result.findings, key=lambda value: not str(getattr(value, "key", "")).startswith("investigation.finding.profiles")
+    )
+    plain.extend(f"{label('plain_finding')}: {text.prose(value)}" for value in profile_first[:3])
+    plain.extend(f"{label('plain_attention')}: {text.prose(value)}" for value in result.risks[:2])
+    plain.extend([label("plain_leads_limit"), label("plain_priority_limit")])
+    lines = [f"=== {label('investigation_title')} ===", ""]
+    lines.extend(_plain_block(text, plain, [label("plain_investigation_action")]))
+    lines.extend([
         f"{label('review_priority'):<19}: {score}/100 {_render_score_bar(score)}",
         "", label("overview"),
-    ]
+    ])
     lines.extend(_console_rows([
         (label("seed_emails"), len(result.query.emails)),
         (label("seed_usernames"), len(result.query.usernames)),
@@ -132,9 +219,13 @@ def render_investigation_summary(
     for heading, values in (("top_finding", result.findings), ("primary_risk", result.risks)):
         if values:
             lines.extend(["", label(heading), f"  {text.prose(values[0])}"])
+    found = [pivot for pivot in result.profile_pivots if pivot.resolution_status == "public_match_possible"]
+    if found:
+        lines.extend(["", label("found_profiles")])
+        lines.extend(f"  {text.prose(pivot.platform):<14} {text.prose(pivot.profile_url)}" for pivot in found)
     if result.profile_pivots:
         lines.extend(["", label("platform_preview")])
-        for pivot in result.profile_pivots[:5]:
+        for pivot in sorted(result.profile_pivots, key=lambda item: -item.review_priority_score)[:5]:
             lines.append(
                 f"  {text.prose(pivot.platform):<10} {label('handle')}={text.prose(pivot.handle)} "
                 f"{label('review_priority')}={pivot.review_priority_score}/100 "
@@ -148,6 +239,8 @@ def render_investigation_summary(
             lines.append(
                 f"  {text.prose(pivot.platform):<10} {text.prose(pivot.profile_url)} "
                 f"({label('review_priority')}={pivot.review_priority_score}/100, {label('status')}={text.human(pivot.status)})"
+            )
+            lines.append(f"  {'':<10} -> {label(profile_meaning(pivot))}"
             )
     if result.refinement_file_path:
         lines.extend(["", label("refinement")])

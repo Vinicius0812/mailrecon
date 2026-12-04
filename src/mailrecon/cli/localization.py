@@ -86,6 +86,15 @@ class LocalizedHelp:
             if rows:
                 with formatter.section(t("cli.commands", language=locale)):
                     formatter.write_dl(rows)
+            if ctx.parent is None:
+                examples = [
+                    ("mailrecon", t("cli.example_menu", language=locale)),
+                    ("mailrecon analyze nome@gmail.com", t("cli.example_analyze", language=locale)),
+                    ("mailrecon investigate --username nome --check-public-profiles", t("cli.example_investigate", language=locale)),
+                    ("mailrecon analyze nome@gmail.com --md-out relatorio.md", t("cli.example_report", language=locale)),
+                ]
+                with formatter.section(t("cli.examples", language=locale)):
+                    formatter.write_dl(examples)
 
 
 class LocalizedCommand(LocalizedHelp, TyperCommand):
