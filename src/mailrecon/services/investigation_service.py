@@ -6,7 +6,9 @@ import re
 from collections import OrderedDict
 from collections.abc import Callable
 from datetime import UTC, datetime
+from urllib.parse import quote, urlsplit
 
+from mailrecon.core.email_lists import DISPOSABLE_DOMAINS, ROLE_ACCOUNT_LOCAL_PARTS
 from mailrecon.core.i18n import msg
 from mailrecon.core.models import (
     EmailCandidate,
@@ -14,6 +16,12 @@ from mailrecon.core.models import (
     InvestigationInput,
     InvestigationResult,
     ProfilePivot,
+)
+from mailrecon.core.site_catalog import (
+    GRAVATAR_EMAIL_PLATFORM,
+    GRAVATAR_EMAIL_RULE,
+    SITE_RULES,
+    gravatar_hash,
 )
 from mailrecon.core.validators import (
     mask_email_address,
@@ -37,29 +45,9 @@ class InvestigationService:
         "format_valid_unverified",
     }
 
-    role_account_local_parts = {
-        "abuse",
-        "admin",
-        "billing",
-        "contact",
-        "help",
-        "info",
-        "no-reply",
-        "noreply",
-        "postmaster",
-        "sales",
-        "security",
-        "support",
-    }
+    role_account_local_parts = ROLE_ACCOUNT_LOCAL_PARTS
 
-    disposable_domains = {
-        "10minutemail.com",
-        "guerrillamail.com",
-        "mailinator.com",
-        "tempmail.com",
-        "throwawaymail.com",
-        "yopmail.com",
-    }
+    disposable_domains = DISPOSABLE_DOMAINS
 
     def __init__(
         self,
@@ -332,6 +320,9 @@ class InvestigationService:
                 handles[local_part] = None
 
         pivots: list[ProfilePivot] = []
+        for candidate in candidates:
+            if candidate.source in {"seed_email", "provided_candidate"} and self._candidate_should_be_analyzed(candidate):
+                pivots.extend(self._email_pivots(candidate.email))
         for handle in handles:
             pivots.extend(self._platform_pivots_for_handle(handle))
 
@@ -723,6 +714,9 @@ class InvestigationService:
             findings.append(
                 msg("investigation.finding.profiles_missing", count=len(not_found))
             )
+        manual = [pivot for pivot in profile_pivots if pivot.resolution_status == "manual_only"]
+        if manual:
+            findings.append(msg("investigation.finding.profiles_manual", count=len(manual)))
         return findings
 
     def _build_profile_risks(self, profile_pivots: list[ProfilePivot]) -> list[str]:
@@ -741,77 +735,69 @@ class InvestigationService:
         return risks
 
     def _platform_pivots_for_handle(self, handle: str) -> list[ProfilePivot]:
-        """Create public-profile pivot suggestions for a single handle."""
-        platform_specs = [
-            (
-                "LinkedIn",
-                f"https://www.linkedin.com/in/{handle}/",
-                f"https://www.google.com/search?q=site%3Alinkedin.com%2Fin+%22{handle}%22",
-            ),
-            (
-                "Instagram",
-                f"https://www.instagram.com/{handle}/",
-                f"https://www.google.com/search?q=site%3Ainstagram.com+%22{handle}%22",
-            ),
-            (
-                "Facebook",
-                f"https://www.facebook.com/{handle}",
-                f"https://www.google.com/search?q=site%3Afacebook.com+%22{handle}%22",
-            ),
-            (
-                "GitHub",
-                f"https://github.com/{handle}",
-                f"https://www.google.com/search?q=site%3Agithub.com+%22{handle}%22",
-            ),
-            (
-                "X",
-                f"https://x.com/{handle}",
-                f"https://www.google.com/search?q=site%3Ax.com+%22{handle}%22",
-            ),
-            (
-                "Spotify",
-                f"https://open.spotify.com/search/{handle}",
-                f"https://www.google.com/search?q=site%3Aopen.spotify.com+%22{handle}%22",
-            ),
-            (
-                "Telegram",
-                f"https://t.me/{handle}",
-                f"https://www.google.com/search?q=site%3At.me+%22{handle}%22",
-            ),
-            (
-                "Gravatar",
-                f"https://gravatar.com/{handle}",
-                f"https://www.google.com/search?q=site%3Agravatar.com+%22{handle}%22",
-            ),
+        """Create public-profile pivot suggestions for a single handle.
+
+        Platforms come from ``site_catalog.SITE_RULES``; handles a platform
+        does not accept (for example dots on GitHub) are skipped up front, as
+        Mr. Holmes does with its per-site "exception" characters.
+        """
+        return [
+            self._make_profile_pivot(
+                platform=rule.platform,
+                handle=handle,
+                profile_url=rule.url_for(handle),
+                search_url=self._site_search_url(rule.profile_url, handle),
+                score=self._score_profile_pivot(handle),
+                reasons=[msg("investigation.reason.generated_url")],
+            )
+            for rule in SITE_RULES
+            if rule.accepts(handle)
         ]
 
+    def _email_pivots(self, email: str) -> list[ProfilePivot]:
+        """Create pivots bound to the email itself (not to a guessed username)."""
+        digest = gravatar_hash(email)
         return [
-            ProfilePivot(
-                platform=platform,
-                handle=handle,
-                profile_url=profile_url,
-                search_url=search_url,
-                source="public_profile_pivot",
-                confidence="low",
-                confidence_score=self._score_profile_pivot(handle),
-                confidence_scope="generated_hypothesis",
-                sources=["public_profile_pivot"],
-                status="manual_review",
-                review_priority_score=self._score_profile_pivot(handle),
-                evidence_strength="weak_inferred",
-                decision_reasons=[
-                    msg("investigation.reason.generated_url"),
-                ],
-                limitations=[
-                    msg("investigation.limitation.generated_url"),
-                ],
-                notes=[
-                    msg("investigation.note.public_url"),
-                    msg("investigation.note.correlation"),
-                ],
+            self._make_profile_pivot(
+                platform=GRAVATAR_EMAIL_PLATFORM,
+                handle=digest[:12],
+                profile_url=GRAVATAR_EMAIL_RULE.url_for(digest),
+                search_url=GRAVATAR_EMAIL_RULE.url_for(digest),
+                score=30,
+                reasons=[msg("investigation.reason.gravatar_email")],
             )
-            for platform, profile_url, search_url in platform_specs
         ]
+
+    def _make_profile_pivot(
+        self,
+        platform: str,
+        handle: str,
+        profile_url: str,
+        search_url: str,
+        score: int,
+        reasons: list[str],
+    ) -> ProfilePivot:
+        return ProfilePivot(
+            platform=platform,
+            handle=handle,
+            profile_url=profile_url,
+            search_url=search_url,
+            source="public_profile_pivot",
+            confidence="low",
+            confidence_score=score,
+            confidence_scope="generated_hypothesis",
+            sources=["public_profile_pivot"],
+            status="manual_review",
+            review_priority_score=score,
+            evidence_strength="weak_inferred",
+            decision_reasons=reasons,
+            limitations=[msg("investigation.limitation.generated_url")],
+            notes=[msg("investigation.note.public_url"), msg("investigation.note.correlation")],
+        )
+
+    def _site_search_url(self, profile_url: str, handle: str) -> str:
+        host = urlsplit(profile_url).netloc.removeprefix("www.")
+        return f"https://www.google.com/search?q=site%3A{quote(host)}+%22{quote(handle)}%22"
 
     def _normalize_handle(self, handle: str) -> str:
         """Normalize user-provided handles before using them in URLs or email guesses."""

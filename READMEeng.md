@@ -1,175 +1,141 @@
 # MailRecon
 
-[Portuguese version](README.md)
+[Versão em português](README.md)
 
-A Python CLI for ethical OSINT, technical email validation, and authorized defensive investigations. It organizes inputs, hypotheses, and public evidence for human review. It does not confirm a person's identity or the existence of an individual mailbox.
+MailRecon is a program that **helps you check an email address or a username** using only public information. It answers, in plain language:
 
-## Scope
+- Is the email address written correctly?
+- Does the domain (the part after `@`, such as `gmail.com`) exist and receive email?
+- Does the address appear in known data breaches? *(optional, needs a Have I Been Pwned key)*
+- Is there a public page with this username on GitHub, Telegram, Reddit, Gravatar and other sites?
 
-A portfolio project for security students, defensive analysts, and authorized investigators. It uses format validation, public DNS, and optionally the documented Have I Been Pwned (HIBP) API. It can check suggested public pages without logging in.
+> **Important:** MailRecon shows **leads**, not certainties. A page with the same username may belong to someone else. Use it only with your own data, fictitious data, or with authorization. It never logs in, guesses passwords or uses account recovery.
 
-It does not automate login, account recovery, credential testing, abusive enumeration, or private data collection. SMTP is isolated to labs, without MX discovery and outside the normal workflow. Use only your own data, fictional data, or an explicitly authorized scope.
+---
 
-## Features
+## 1. Installation (Windows)
 
-- `analyze`: format, DNS (A, AAAA, MX, NS, TXT), SPF, DMARC, provider family, and optional HIBP.
-- `investigate`: names, emails, usernames, domains, organizations, context, and explicit candidates; provenance, decision reasons, and limitations.
-- `interactive`: guided prompts and export selection.
-- `rerun-last`: reuses the saved investigation and manual exclusions.
-- `lab-admin`: simulates profile states without contacting platforms.
-- `lab-smtp-validate`: SMTP simulation or limited checks in a configured lab.
-- JSON and Markdown; Brazilian Portuguese by default, optional English; masking in human-readable analysis/investigation output.
+You only do this **once**.
 
-## Installation
-
-Requirements: Python 3.11+, Git, and network access to install dependencies. HIBP is optional and requires an API-enabled key.
-
-### Windows / PowerShell
+1. **Install Python:** go to <https://www.python.org/downloads/>, download Python 3.11 or newer, and **tick "Add python.exe to PATH"** on the first installer screen.
+2. **Download MailRecon:** click the green **Code** button on this GitHub page, then **Download ZIP**, and extract it (for example into `Documents\mailrecon`). Git users can run `git clone https://github.com/Vinicius0812/mailrecon.git`.
+3. **Open a terminal in the folder:** open the `mailrecon` folder in File Explorer, click the address bar, type `powershell` and press **Enter**.
+4. **Install:** paste these commands one at a time, pressing **Enter** after each:
 
 ```powershell
-git clone https://github.com/Vinicius0812/mailrecon.git
-cd mailrecon
 py -3 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
-Copy-Item .env.example .env
-.\.venv\Scripts\mailrecon.exe --language en --help
-.\.venv\Scripts\mailrecon.exe --language en analyze person@example.com --no-hibp
+.\.venv\Scripts\python.exe -m pip install -e .
 ```
 
-Activation is unnecessary. To enable HIBP for the current session:
+5. **Start it:**
 
 ```powershell
-$env:HIBP_API_KEY = "YOUR_KEY"
-.\.venv\Scripts\mailrecon.exe --language en analyze person@example.com
+.\.venv\Scripts\mailrecon.exe --language en
 ```
 
-### Linux / shell
+Next time, just repeat steps 3 and 5.
+
+## 2. Installation (Linux / macOS)
 
 ```bash
 git clone https://github.com/Vinicius0812/mailrecon.git
 cd mailrecon
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install -e '.[dev]'
-cp .env.example .env
-mailrecon --language en --help
-mailrecon --language en analyze person@example.com --no-hibp
-export HIBP_API_KEY='YOUR_KEY'
+python -m pip install -e .
+mailrecon --language en
 ```
 
-Addresses at `example.com` are fictional; its real DNS does not represent a mailbox lab.
+## 3. First use: the guided menu
 
-## Languages and Commands
+Typing only `mailrecon --language en` opens a menu:
 
-`--language pt-br|en` is global: place it **before the subcommand**. Command names, flags, JSON keys, and technical values such as `low`, `medium`, and execution states remain English. Human-readable labels and confidence levels are translated.
+```text
+  [1] Check one email address (format, domain and known leaks)
+  [2] Guided investigation (name, email, username...) step by step
+  [3] Repeat the last investigation
+  [4] Show all commands and options (advanced)
+  [0] Exit
+```
 
-The following examples assume an activated environment. In PowerShell without activation, use the executable path shown above.
+Pick a number and press Enter. You do not need to memorize any command. The default interface language is Brazilian Portuguese; `--language en` must come **before** the command.
+
+## 4. Command examples
+
+On Windows without activating the environment, replace `mailrecon` with `.\.venv\Scripts\mailrecon.exe`.
 
 ```bash
 mailrecon --language en analyze person@example.com --no-hibp
-mailrecon --language en investigate --email person@example.com --username person --domain example.com --no-hibp
-mailrecon --language en investigate --name "Example Person" --email person@example.com --candidate-email person@example.com --domain example.com --no-hibp --json-out reports/investigation.json --md-out reports/investigation.md
-mailrecon --language en analyze person@example.com --no-hibp --md-out reports/analysis-pt.md --markdown-language pt-br
+mailrecon --language en analyze person@example.com --no-hibp --md-out reports/analysis.md
+mailrecon --language en investigate --username person --check-public-profiles --no-hibp
+mailrecon --language en investigate --name "Example Person" --email person@example.com --domain example.com --no-hibp --md-out reports/investigation.md --json-out reports/investigation.json
 mailrecon --language en interactive --no-hibp
 mailrecon --language en rerun-last
+mailrecon --language en --help
+mailrecon --language en analyze person@example.com --no-hibp --md-out reports/analysis-pt.md --markdown-language pt-br
 ```
 
-Markdown inherits the terminal language. `--markdown-language pt-br|en` overrides only the report and is available on all commands with Markdown export. Portuguese prompts accept `s`/`sim` and `n`/`não`/`nao`; English prompts accept `y`/`yes` and `n`/`no`. Enter uses the displayed default.
+```powershell
+.\.venv\Scripts\mailrecon.exe --language en analyze person@example.com --no-hibp
+```
 
-`rerun-last` reuses saved options, including HIBP, and does not accept a new `--no-hibp` flag. `--check-public-profiles` optionally checks public HTTP pages. Blocks, login redirects, rate limits, and errors do not establish account absence.
+`@example.com` addresses are fictitious test data.
 
-## Confidence and Provenance
+## 5. Reading the result
 
-Deduplication retains the primary origin in `source`, in this order:
+Every result starts with **"Results at a glance"** and **"What to do next"**, written for non-technical readers, followed by technical details.
 
-1. `seed_email`: directly supplied email.
-2. `provided_candidate`: explicitly supplied candidate.
-3. `username_domain_inference`: username/domain hypothesis.
-4. `name_domain_inference`: name/domain hypothesis.
+| You see | Meaning |
+| --- | --- |
+| **a public page answered for this name** | The site has a page with this username. **Check whether it is the same person.** |
+| **profile not found** | The site says nobody uses this name. |
+| **not checked automatically (login wall)** | Instagram, Facebook, LinkedIn, X and TikTok hide profiles behind login. Open the link yourself. |
+| **the check was blocked** | The site refused the request. No conclusion; try later. |
+| **inconclusive result** | The site's answer does not tell whether the profile exists. |
+| **username not allowed on platform** | The site does not accept that format, so it was not queried. |
 
-`sources` preserves all origins. An inference never replaces a direct input.
+The **review priority (0-100)** only helps decide what to look at first. It is **not** a probability that the person was identified.
 
-`confidence_scope` identifies the evaluated claim. Direct or explicit inputs receive `medium` confidence in the supplied information; inferences receive `low` confidence in the hypothesis. Invalid format, NXDOMAIN, and Null MX receive low confidence. DNS never increases identity confidence.
+## 6. Checked sites and accuracy
 
-A reachable page receives medium confidence only in HTTP reachability, not ownership or a match to the email. Unchecked, ambiguous, blocked, absent, or erroneous results remain low. Simulations have a synthetic scope and do not observe a real platform.
+Following the approach of [Mr. Holmes](https://github.com/Lucksi/Mr.Holmes), each site has its **own detection rule**, because an HTTP status alone produces many false positives:
 
-HIBP receives medium confidence in an exposure record only for `breaches_found`. Disabled queries, missing keys, negative responses, and failures receive low confidence. No known breaches does not prove safety, inactivity, or nonexistence.
+- **Status code** (GitHub, Codeberg, DEV, Docker Hub, Keybase, Lichess, Bluesky, Gravatar).
+- **Not-found message on the page or public API** (GitLab, Telegram, Reddit, Chess.com, Duolingo).
+- **Manual link only** (LinkedIn, Instagram, Facebook, X, TikTok).
 
-`review_priority_score` is a **triage heuristic**, not a probability or accuracy percentage. Zero stays zero; legacy scores never replace it. Conservative caps remain: direct 70, explicit 60, username inference 45, name inference 30, role account 35, disposable domain 25, and reachable profile 45 (without automatically raising the initial score). Penalties reduce priority for noisy investigations.
+Extra safeguards: a **control probe** with a random, non-existent username downgrades sites that answer "found" for everything; **per-site username formats** skip impossible names; a **Gravatar lookup by email hash** gives a signal tied to the email itself without sending the address; requests use **browser-like headers**. Rules live in `src/mailrecon/core/site_catalog.py`.
 
-The breakdown uses independent rules for validated syntax, DNS observations, and profile checks actually performed. Identity correlation remains zero without independent evidence. Supplied personal data, DNS, and URL patterns do not confirm identity. Scores are not statistically calibrated.
+## 7. Breach lookup (HIBP)
 
-## Refinement and Privacy
+Breach checks use [Have I Been Pwned](https://haveibeenpwned.com/API/Key), which requires a **paid key**. Without it, everything else works. To enable it, copy `.env.example` to `.env` and set `HIBP_API_KEY=your_key`. Use `--no-hibp` to skip it per command.
 
-State is stored in `.mailrecon-temp/last-investigation-refinement.json`. Add manually disproved URLs to `excluded_profile_urls`, then run `mailrecon rerun-last`. Older state remains readable; the next run uses its selected language.
+## 8. Troubleshooting
 
-**JSON and refinement state contain complete data**, including emails, names, context, and URLs. Masking does not anonymize these files. Never publish real reports, keys, or local state. Restrict access and retention to the authorized scope. `--reveal-emails` reveals addresses in analysis/investigation output; SMTP human-readable output is also masked, but its JSON retains the supplied address.
+| Problem | Fix |
+| --- | --- |
+| `py`/`python` not recognized | Reinstall Python with **"Add python.exe to PATH"** ticked, then reopen PowerShell. |
+| `mailrecon` not recognized | Use `.\.venv\Scripts\mailrecon.exe` on Windows, or `source .venv/bin/activate` first on Linux/macOS. |
+| "running scripts is disabled" | No activation needed: call `.\.venv\Scripts\mailrecon.exe` directly. |
+| Many "blocked" profiles | The site rate-limited you. Wait a few minutes. |
 
-Authored messages retain keys and parameters in optional JSON `localization` metadata. The same result can be rendered in another language without new queries. Inputs, URLs, external responses, and technical identifiers are preserved.
+## 9. Privacy
 
-## Labs
+Use only with your own, fictitious or explicitly authorized data. Screen output and Markdown reports mask emails (`--reveal-emails` shows them). **JSON reports and `.mailrecon-temp/` keep full data**: never publish them for real people.
 
-Synthetic profile checks without contacting platforms:
+## 10. For developers
+
+```bash
+python -m pip install -e '.[dev]'
+ruff check src tests
+python -m pytest -q --cov
+```
+
+The CLI also runs as `python -m mailrecon`. CI runs lint and tests (85% minimum coverage) on Linux and Windows with Python 3.11-3.14. Lab-only commands:
 
 ```bash
 mailrecon --language en lab-admin --handle fictional_user --scenario found --md-out reports/lab.md
-mailrecon --language en lab-admin --handle fictional_user --scenario blocked
+mailrecon --language en lab-smtp-validate person@lab.local --lab-domain lab.local --transport mock --no-network --check vrfy
 ```
 
-Do not supply a domain or email if you also want to avoid DNS collection. Scenarios: `found`, `not-found`, `ambiguous`, `blocked`, `rate-limited`.
-
-SMTP without network access:
-
-```bash
-mailrecon --language en lab-smtp-validate person@lab.local --lab-domain lab.local --transport mock --no-network --check vrfy --md-out reports/smtp.md
-```
-
-Networked SMTP requires `MAILRECON_ENABLE_LAB_SMTP=1`, `--confirm-lab-only`, explicit compatible host/domain, and `localhost` or `private-lab` transport. Default: `mock`, up to three probes (`vrfy`, `rcpt`, `expn`). Do not use public services or unauthorized targets. Responses do not prove the existence or control of real mailboxes.
-
-## Configuration
-
-See [.env.example](.env.example).
-
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `HIBP_API_KEY` | empty | Optional HIBP |
-| `MAILRECON_HTTP_TIMEOUT` | `10.0` | HTTP timeout in seconds |
-| `MAILRECON_DNS_TIMEOUT` | `5.0` | DNS timeout in seconds |
-| `MAILRECON_ENABLE_LAB_SMTP` | `0` | Enable networked SMTP |
-| `MAILRECON_LAB_SMTP_ALLOW_HOSTS` | empty | Allowed lab hosts |
-| `MAILRECON_LAB_SMTP_TIMEOUT` | `3.0` | SMTP timeout in seconds |
-
-## Architecture and Tests
-
-```text
-src/mailrecon/
-  cli/          commands, prompts, language selection
-  core/         models, catalogs, validation, configuration, safety
-  services/     investigation, DNS, HIBP, profiles, refinement, SMTP labs
-  reporting/    terminal output and JSON/Markdown export
-tests/          isolated tests, mocked responses, regressions
-```
-
-PowerShell:
-
-```powershell
-.\.venv\Scripts\ruff.exe check src tests
-.\.venv\Scripts\python.exe -m pytest -q --cov
-git diff --check
-```
-
-Linux:
-
-```bash
-ruff check src tests
-python -m pytest -q --cov
-git diff --check
-```
-
-GitHub Actions runs lint and tests with coverage (85% minimum) on Linux and Windows, Python 3.11 to 3.14, on every push and pull request to `main`.
-
-Tests use simulations rather than querying people or real services. They cover provenance, DNS/HTTP, confidence, scores, languages, masking, export, refinement, and SMTP controls. They do not replace authorized integration testing or establish statistical accuracy.
-
-## Next Steps
-
-For v0.2.0: green regressions, verified Windows/Linux installation, reviewed synthetic examples, privacy boundaries, and JSON compatibility. Future work should prioritize independently authorized evidence, traceability, and less ambiguity without expanding intrusive collection.
+Architecture, confidence rules, refinement and configuration variables are documented in the [Portuguese README](README.md#10-para-desenvolvedores).

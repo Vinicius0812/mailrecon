@@ -172,3 +172,33 @@ def test_investigation_service_caps_role_and_disposable_candidates() -> None:
     assert candidate.risk_level == "high"
     assert candidate.decision_reasons
     assert candidate.limitations
+
+
+def test_seed_email_gets_gravatar_hash_pivot_without_exposing_address() -> None:
+    from mailrecon.core.site_catalog import GRAVATAR_EMAIL_PLATFORM, gravatar_hash
+
+    service = InvestigationService(recon_service=FakeReconService(), dns_service=FakeDnsService())
+    result = service.investigate(InvestigationInput(emails=["Alice@Example.com"]))
+
+    gravatar = [pivot for pivot in result.profile_pivots if pivot.platform == GRAVATAR_EMAIL_PLATFORM]
+    assert len(gravatar) == 1
+    assert gravatar[0].profile_url == f"https://gravatar.com/{gravatar_hash('alice@example.com')}"
+    assert "alice" not in gravatar[0].profile_url.lower()
+
+
+def test_inferred_candidates_do_not_get_email_bound_pivots() -> None:
+    from mailrecon.core.site_catalog import GRAVATAR_EMAIL_PLATFORM
+
+    service = InvestigationService(recon_service=FakeReconService(), dns_service=FakeDnsService())
+    result = service.investigate(InvestigationInput(usernames=["asmith"], domains=["example.com"]))
+
+    assert not any(pivot.platform == GRAVATAR_EMAIL_PLATFORM for pivot in result.profile_pivots)
+
+
+def test_platforms_skip_handles_they_do_not_allow() -> None:
+    service = InvestigationService(recon_service=FakeReconService(), dns_service=FakeDnsService())
+    result = service.investigate(InvestigationInput(usernames=["first.last"]))
+
+    platforms = {pivot.platform for pivot in result.profile_pivots}
+    assert "GitHub" not in platforms  # GitHub usernames cannot contain dots
+    assert "LinkedIn" in platforms

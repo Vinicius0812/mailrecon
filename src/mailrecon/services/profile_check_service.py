@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import secrets
 from dataclasses import replace
 from datetime import UTC, datetime
 
@@ -9,13 +10,19 @@ import httpx
 
 from mailrecon.core.i18n import msg
 from mailrecon.core.models import EvidenceRecord, ProfilePivot
+from mailrecon.core.site_catalog import BROWSER_HEADERS, MESSAGE, RESPONSE_URL, SiteRule, rule_for
 
 
 class ProfileCheckService:
     """Checks only public profile URLs or simulated lab scenarios."""
 
-    def __init__(self, timeout: float = 10.0) -> None:
+    def __init__(self, timeout: float = 10.0, false_positive_guard: bool = False) -> None:
         self.timeout = timeout
+        # When enabled, every "found" result is double-checked against a random
+        # handle that cannot exist. Platforms that also "find" it are answering
+        # success for everything, so their result is downgraded to ambiguous.
+        self.false_positive_guard = false_positive_guard
+        self._unreliable_platforms: dict[str, bool] = {}
 
     def check_public_profile(self, pivot: ProfilePivot) -> tuple[ProfilePivot, EvidenceRecord]:
         """Resolve a public profile URL conservatively.
@@ -26,9 +33,14 @@ class ProfileCheckService:
         automated credential-related path to infer account existence.
         """
         checked_at = datetime.now(UTC).isoformat()
+        rule = rule_for(pivot.platform)
+        if rule is not None and not rule.automated:
+            return self._skip_check(pivot, "manual_only", checked_at)
+        if rule is not None and not rule.accepts(pivot.handle):
+            return self._skip_check(pivot, "invalid_handle", checked_at)
+        probe_url = rule.probe_for(pivot.handle) if rule is not None else pivot.profile_url
         try:
-            with httpx.Client(timeout=self.timeout, follow_redirects=True) as client:
-                response = client.get(pivot.profile_url)
+            response = self._fetch(probe_url)
         except httpx.TimeoutException:
             updated = replace(
                 pivot,
@@ -74,12 +86,15 @@ class ProfileCheckService:
             )
             return updated, self._build_evidence(updated, "request_error")
 
-        status = self._map_http_status(response.status_code, str(response.url))
+        status = self._classify_response(rule, response)
+        ambiguity_extra: list[str] = []
+        if status == "public_match_possible" and rule is not None and self._platform_answers_any_handle(rule):
+            status = "ambiguous"
+            ambiguity_extra = ["platform_answers_any_handle"]
         confidence_score = self._score_resolution_status(status, pivot.review_priority_score)
         status_label = self._workflow_status_for_resolution(status)
-        ambiguity_reasons = pivot.ambiguity_reasons + self._ambiguity_reasons_for_resolution(
-            status,
-            str(response.url),
+        ambiguity_reasons = pivot.ambiguity_reasons + (
+            ambiguity_extra or self._ambiguity_reasons_for_resolution(status, str(response.url))
         )
         updated = replace(
             pivot,
@@ -97,8 +112,73 @@ class ProfileCheckService:
             ambiguity_reasons=ambiguity_reasons,
             matched_fields=self._matched_fields_for_resolution(status),
             missing_fields=self._missing_fields_for_resolution(status),
-            decision_reasons=pivot.decision_reasons + self._decision_reasons_for_resolution(status),
+            decision_reasons=pivot.decision_reasons
+            + self._decision_reasons_for_resolution(status)
+            + ([msg("profile.reason.any_handle")] if ambiguity_extra else []),
             limitations=pivot.limitations + self._limitations_for_resolution(status),
+        )
+        return updated, self._build_evidence(updated, status)
+
+    def _fetch(self, url: str) -> httpx.Response:
+        with httpx.Client(timeout=self.timeout, follow_redirects=True, headers=BROWSER_HEADERS) as client:
+            return client.get(url)
+
+    def _classify_response(self, rule: SiteRule | None, response: httpx.Response) -> str:
+        """Apply the platform rule (status code, error message or redirect URL)."""
+        final_url = str(response.url)
+        if rule is None or response.status_code in {401, 403, 404, 410, 429}:
+            return self._map_http_status(response.status_code, final_url)
+        if rule.detection == MESSAGE:
+            body = self._response_text(response)
+            if any(marker in body for marker in rule.error_markers):
+                return "not_found"
+        elif (
+            rule.detection == RESPONSE_URL
+            and rule.error_url is not None
+            and final_url.rstrip("/").lower() == rule.error_url.rstrip("/").lower()
+        ):
+            return "not_found"
+        return self._map_http_status(response.status_code, final_url)
+
+    def _response_text(self, response: httpx.Response) -> str:
+        try:
+            return response.text
+        except Exception:  # pragma: no cover - undecodable bodies are treated as empty
+            return ""
+
+    def _platform_answers_any_handle(self, rule: SiteRule) -> bool:
+        """Probe a random, non-existent handle once per platform (false-positive guard)."""
+        if not self.false_positive_guard:
+            return False
+        if rule.platform not in self._unreliable_platforms:
+            control_handle = "zq" + secrets.token_hex(6)
+            try:
+                control = self._classify_response(rule, self._fetch(rule.probe_for(control_handle)))
+            except httpx.HTTPError:
+                control = "request_error"
+            self._unreliable_platforms[rule.platform] = control == "public_match_possible"
+        return self._unreliable_platforms[rule.platform]
+
+    def _skip_check(self, pivot: ProfilePivot, status: str, checked_at: str) -> tuple[ProfilePivot, EvidenceRecord]:
+        """Record why no request was sent (login-walled platform or impossible handle)."""
+        manual = status == "manual_only"
+        updated = replace(
+            pivot,
+            status="manual_review" if manual else "rejected_invalid_handle",
+            resolution_status=status,
+            checked_at=checked_at,
+            http_status_code=None,
+            final_url=None,
+            confidence="low",
+            confidence_scope="http_reachability",
+            confidence_score=min(pivot.review_priority_score, 15) if manual else 0,
+            review_priority_score=min(pivot.review_priority_score, 15) if manual else 0,
+            evidence_strength="weak_inferred" if manual else "none",
+            matched_fields=[],
+            missing_fields=["deterministic_profile_state"] if manual else ["public_profile"],
+            decision_reasons=pivot.decision_reasons
+            + [msg("profile.reason.manual_only" if manual else "profile.reason.invalid_handle", platform=pivot.platform)],
+            limitations=pivot.limitations + [msg("profile.limitation.ownership")],
         )
         return updated, self._build_evidence(updated, status)
 
@@ -189,7 +269,7 @@ class ProfileCheckService:
 
     def _map_http_status(self, http_status: int, final_url: str = "") -> str:
         """Map an HTTP status to a conservative public-profile resolution state."""
-        if http_status == 404:
+        if http_status in {404, 410}:
             return "not_found"
         if http_status in {401, 403}:
             return "blocked_by_platform"
@@ -228,6 +308,8 @@ class ProfileCheckService:
             "timeout": 20,
             "request_error": 20,
             "ambiguous": 25,
+            "manual_only": 15,
+            "invalid_handle": 0,
         }
         return max(0, min(caps.get(status, 25), base_score))
 
