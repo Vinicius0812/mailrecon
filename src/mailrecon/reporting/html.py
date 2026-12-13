@@ -9,8 +9,7 @@ from urllib.parse import unquote, urlsplit
 
 from mailrecon.core.i18n import translate
 from mailrecon.core.models import EvidenceRecord, InvestigationResult, ReconResult, SmtpLabValidationResult
-from mailrecon.reporting.console import _ReportText, _mask_text, _sanitize_terminal_text
-
+from mailrecon.reporting.console import _mask_text, _ReportText, _sanitize_terminal_text
 
 _CSS = """
 *{box-sizing:border-box}html{color-scheme:light}body{margin:0;background:#f5f7f8;color:#20272b;
@@ -102,7 +101,7 @@ def _safe_url(value: str, masked: bool) -> str | None:
                 or '%' in parsed.netloc or '&' in parsed.netloc
                 or parsed.username is not None or parsed.password is not None):
             return None
-        parsed.port
+        _ = parsed.port  # Access validates the port and can raise ValueError.
     except ValueError:
         return None
     decoded = _decoded(value)
@@ -129,10 +128,7 @@ class _Report:
                 # Never expose the raw or partially decoded value after budget exhaustion.
                 return ""
             masked = _mask_text(decoded)
-            if masked != decoded or _sanitize_terminal_text(decoded) != decoded:
-                value = masked
-            else:
-                value = _mask_text(value)
+            value = masked if masked != decoded or _sanitize_terminal_text(decoded) != decoded else _mask_text(value)
         return escape(_sanitize_terminal_text(value), quote=True)
 
     def label(self, key: str) -> str:
@@ -271,7 +267,9 @@ def export_html(result: ReconResult | InvestigationResult | SmtpLabValidationRes
         title = "smtp_title"
     else:
         raise ValueError("Unsupported report model")
-    digest = lambda value: base64.b64encode(hashlib.sha256(value.encode("utf-8")).digest()).decode("ascii")
+    def digest(value: str) -> str:
+        return base64.b64encode(hashlib.sha256(value.encode("utf-8")).digest()).decode("ascii")
+
     csp = (f"default-src 'none'; style-src 'sha256-{digest(_CSS)}'; script-src 'sha256-{digest(_JS)}'; "
            "connect-src 'none'; img-src 'none'; font-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; worker-src 'none'")
     labels = report.label

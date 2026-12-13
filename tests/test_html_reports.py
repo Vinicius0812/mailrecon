@@ -6,14 +6,13 @@ from html.parser import HTMLParser
 
 import pytest
 
-from tests.test_exporters import build_result, build_investigation_result
-from mailrecon.reporting.html import export_html, _safe_url
-from mailrecon.services.smtp_lab_service import SmtpLabValidationService
-from mailrecon.reporting.html import _Report
-from mailrecon.services.investigation_service import InvestigationService
 from mailrecon.core.models import HibpResult
 from mailrecon.reporting import html as html_report
 from mailrecon.reporting.exporters import export_json
+from mailrecon.reporting.html import _Report, _safe_url, export_html
+from mailrecon.services.investigation_service import InvestigationService
+from mailrecon.services.smtp_lab_service import SmtpLabValidationService
+from tests.test_exporters import build_investigation_result, build_result
 
 
 class Elements(HTMLParser):

@@ -8,8 +8,8 @@ from typer.testing import CliRunner
 from mailrecon.cli.app import app
 from mailrecon.services.demo_service import generate_demo
 from mailrecon.services.search_links_service import build_search_links
-from tests.test_cli import FakeReconService, FakeInvestigationService, FakeRefinementStateService
 from mailrecon.services.smtp_lab_service import SmtpLabValidationService
+from tests.test_cli import FakeInvestigationService, FakeReconService, FakeRefinementStateService
 
 
 @pytest.fixture(autouse=True)

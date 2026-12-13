@@ -253,7 +253,6 @@ CATALOG = {
         "state.not_found": ("not found", "não encontrado"),
         "state.blocked_by_platform": ("blocked by platform", "bloqueado pela plataforma"),
         "state.ambiguous": ("ambiguous", "ambíguo"),
-        "state.manual_only": ("open manually", "abrir manualmente"),
         "state.invalid_handle": ("username not allowed on platform", "nome de usuário não permitido na plataforma"),
         "state.rejected_invalid_handle": ("rejected: username not allowed", "rejeitado: nome de usuário não permitido"),
         "state.platform_answers_any_handle": ("platform answers 'found' for any name", "plataforma responde 'encontrado' para qualquer nome"),

@@ -2,18 +2,17 @@
 
 import io
 import os
-from pathlib import Path
 import stat
 import subprocess
 import sys
 import tarfile
 import tomllib
 import zipfile
+from pathlib import Path
 
 import pytest
-from setuptools._distutils.filelist import FileList
-
 from scripts import package_smoke as smoke
+from setuptools._distutils.filelist import FileList
 
 
 def test_runtime_cli_dependency_contract():
@@ -29,6 +28,7 @@ def test_runtime_cli_dependency_contract():
 
 def test_generated_core_metadata_declares_runtime_cli_contract():
     from email.parser import Parser
+
     from setuptools import Distribution
     distribution = Distribution({'name': 'mailrecon', 'version': '0.1.0'})
     distribution.parse_config_files(filenames=[str(Path(__file__).resolve().parents[1] / 'pyproject.toml')])
@@ -68,7 +68,10 @@ def test_manifest_includes_scripts_and_excludes_local_data():
                '.ssh/id_rsa', '.agents/config', '.codex/config', 'src/private.key',
                'src/__pycache__/module.pyc']
     file_list = FileList()
-    native = lambda name: name.replace('/', os.sep)
+
+    def native(name):
+        return name.replace('/', os.sep)
+
     file_list.set_allfiles([native(name) for name in defaults + extras + private])
     file_list.files = [native(name) for name in defaults + private]
     for line in manifest.read_text(encoding='utf-8').splitlines():
@@ -304,7 +307,7 @@ def test_smoke_orchestration_uses_real_wrapper_and_local_install(tmp_path, monke
     assert install_command[-1] == str(wheel)
     assert install_options['env']['PYTHONPATH'] == ''
     assert install_options['env']['PIP_NO_DEPS'] == '1'
-    for command, options in calls[1:]:
+    for _command, options in calls[1:]:
         assert options['env']['PYTHON_DOTENV_DISABLED'] == '1'
         assert options['env']['PYTHONPATH'].split(os.pathsep)[0].endswith('guard')
         assert options['check'] and options['capture_output']

@@ -1,8 +1,8 @@
 """Offline manual-query composition, unrelated to investigation fingerprints."""
 
-from datetime import date
 import re
 import unicodedata
+from datetime import date
 from urllib.parse import urlencode
 
 from mailrecon.core.i18n import msg

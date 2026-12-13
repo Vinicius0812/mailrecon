@@ -1,17 +1,29 @@
 """Owned deterministic fixtures; no providers or saved investigation state."""
 
 from pathlib import Path
+from urllib.parse import urlencode
 
 from mailrecon.core.i18n import msg
 from mailrecon.core.models import (
-    DnsLookupResult, EmailCandidate, EvidenceRecord, HibpResult, InvestigationInput,
-    InvestigationResult, ProfilePivot, ReconResult, SafetyDecision,
-    SmtpLabCheckResult, SmtpLabValidationResult,
+    DnsLookupResult,
+    EmailCandidate,
+    EvidenceRecord,
+    HibpResult,
+    InvestigationInput,
+    InvestigationResult,
+    ProfilePivot,
+    ReconResult,
+    SafetyDecision,
+    SmtpLabCheckResult,
+    SmtpLabValidationResult,
 )
-from urllib.parse import urlencode
-
 from mailrecon.core.site_catalog import SITE_RULES
-from mailrecon.reporting.exporters import export_json, export_markdown, export_investigation_markdown, export_smtp_lab_markdown
+from mailrecon.reporting.exporters import (
+    export_investigation_markdown,
+    export_json,
+    export_markdown,
+    export_smtp_lab_markdown,
+)
 from mailrecon.reporting.html import export_html
 
 STAMP = '2026-10-07T03:55:00+00:00'
@@ -80,7 +92,7 @@ def generate_demo(output_dir: str | Path, language: str = 'pt-br') -> list[Path]
     models = synthetic_results()
     markdown = (export_markdown, export_investigation_markdown, export_smtp_lab_markdown)
     resolved.mkdir(parents=True, exist_ok=True)
-    for name, model, md in zip(names, models, markdown):
+    for name, model, md in zip(names, models, markdown, strict=False):
         export_json(model, resolved / (name + '.json'), language=language)
         md(model, resolved / (name + '.md'), language=language)
         export_html(model, resolved / (name + '.html'), language=language, synthetic=True)

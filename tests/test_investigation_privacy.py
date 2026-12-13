@@ -8,9 +8,9 @@ from typer.testing import CliRunner
 from mailrecon.cli.app import app
 from mailrecon.core.models import DnsLookupResult, HibpResult, InvestigationInput
 from mailrecon.services.investigation_service import InvestigationService
+from mailrecon.services.profile_check_service import ProfileCheckService
 from mailrecon.services.recon_service import ReconService
 from mailrecon.services.refinement_state_service import RefinementStateService
-from mailrecon.services.profile_check_service import ProfileCheckService
 
 
 @pytest.fixture(autouse=True)
