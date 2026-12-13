@@ -13,6 +13,10 @@ O MailRecon é um programa que **ajuda a conferir um endereço de e-mail ou um n
 
 ---
 
+## Experimente sem enviar dados
+
+O comando `mailrecon demo --output-dir demo-output` gera relatórios fictícios em JSON, Markdown e HTML. Não faz consultas nem reutiliza investigações salvas. `mailrecon sources` lista as fontes disponíveis sem abri-las. Para salvar um relatório interativo em arquivo, use `--html-out relatorio.html`; a opção não altera quais consultas o comando executa. O HTML mascara e-mails por padrão.
+
 ## Sumário
 
 1. [Instalação passo a passo (Windows)](#1-instalação-passo-a-passo-windows)

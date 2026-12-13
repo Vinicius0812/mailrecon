@@ -7,7 +7,7 @@ from pathlib import Path
 
 from mailrecon.core.i18n import serialize_localized, translate
 from mailrecon.core.models import InvestigationResult, ReconResult, SmtpLabValidationResult
-from mailrecon.reporting.console import _mask_text, _ReportText, email_meaning, profile_meaning
+from mailrecon.reporting.console import _mask_text, _ReportText, _sanitize_terminal_text, email_meaning, profile_meaning
 from mailrecon.reporting.console import recon_plain_summary as _recon_summary
 
 
@@ -170,6 +170,7 @@ def export_smtp_lab_markdown(
             lines.append(f"- {check.check} | {label('status')}={text.human(check.status)}{code}")
             if check.message:
                 reply = _mask_text(check.message) if mask_sensitive else check.message
+                reply = _sanitize_terminal_text(reply)
                 lines.append(f"  - {label('message')}: {reply}")
     _prose_section(lines, text, "limitations", result.safety_decision.limitations + result.limitations)
     return _write_markdown(output_path, lines)

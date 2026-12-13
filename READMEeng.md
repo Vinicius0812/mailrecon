@@ -13,6 +13,10 @@ MailRecon is a program that **helps you check an email address or a username** u
 
 ---
 
+## Try it without sending data
+
+`mailrecon demo --output-dir demo-output` generates fictitious JSON, Markdown and HTML reports without making requests or opening saved investigations. `mailrecon sources` lists available sources without visiting them. Add `--html-out report.html` to save an interactive report; this flag does not change what requests the command makes. HTML masks email addresses by default.
+
 ## 1. Installation (Windows)
 
 You only do this **once**.

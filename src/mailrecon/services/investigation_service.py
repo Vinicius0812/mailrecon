@@ -65,6 +65,7 @@ class InvestigationService:
         check_public_profiles: bool = False,
         lab_profile_scenario: str | None = None,
         progress_callback: Callable[[str], None] | None = None,
+        *, excluded_profile_urls: set[str] | None = None,
     ) -> InvestigationResult:
         """Run a structured OSINT investigation using safe public signals."""
         self._notify(progress_callback, msg("investigation.progress.seeds"))
@@ -75,6 +76,8 @@ class InvestigationService:
         candidate_emails = self._build_candidate_emails(query)
         self._notify(progress_callback, msg("investigation.progress.pivots"))
         profile_pivots = self._build_profile_pivots(query, candidate_emails)
+        profile_pivots = [pivot for pivot in profile_pivots
+                          if pivot.profile_url not in (excluded_profile_urls or set())]
         findings: list[str] = []
         risks: list[str] = []
         pivot_suggestions: list[str] = []
@@ -94,6 +97,7 @@ class InvestigationService:
             analysis = self.recon_service.analyze_email(
                 candidate.email,
                 progress_callback=progress_callback,
+                use_hibp=candidate.source in {"seed_email", "provided_candidate"},
             )
             candidate.analysis = analysis
             self._apply_technical_assessment_to_candidate(candidate)
@@ -591,6 +595,7 @@ class InvestigationService:
                 reference="https://haveibeenpwned.com/API/v3#BreachesForAccount",
                 collected_at=collected_at,
                 method="hibp_breach_query",
+                collection_performed=analysis.hibp.queried,
                 confidence="medium" if analysis.hibp.status == "breaches_found" else "low",
                 confidence_score=self._score_hibp_evidence(analysis.hibp.status),
                 confidence_scope="breach_exposure",

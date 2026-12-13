@@ -25,7 +25,7 @@ class StaticReconService:
         self.dns = dns
         self.hibp_status = hibp_status
 
-    def analyze_email(self, email: str, progress_callback=None) -> ReconResult:
+    def analyze_email(self, email: str, progress_callback=None, *, use_hibp=True) -> ReconResult:
         return ReconResult(
             email=email,
             domain=email.rsplit("@", 1)[1],
